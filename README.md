@@ -28,8 +28,8 @@ iOS does **not** let any app see which app is in the foreground. Screen Time's D
 
 The legitimate, user-controlled signal is **Shortcuts Personal Automations**: "When *TikTok* is opened / closed → run a shortcut". Since iOS 17 these can **Run Immediately** with no prompt.
 
-1. You create one helper shortcut, **Together Report**, that POSTs `{p_token, p_report}` straight to Supabase. It never opens Together, so TikTok stays on screen. This works the same whether Together is a web app or a native app.
-2. For each app you want to share, you add two automations ("Is Opened" → input `tiktok open`, "Is Closed" → input `tiktok close`).
+1. Each automation runs one action, **Get Contents of URL**, with a link Together gives you, e.g. `…/functions/v1/report?key=<device key>&do=tiktok+open`. It never opens Together, so TikTok stays on screen. The `report` Edge Function (`supabase/functions/report`) just forwards to the `report_activity` database function.
+2. You add one "Is Opened" automation per app, plus a single "Is Closed" automation that covers all your apps.
 3. The server ignores apps not in your monitored list, ignores everything while sharing is paused, and handles out-of-order events when you switch apps.
 
 The limits are shown honestly:
@@ -61,7 +61,7 @@ Want the repo private? Use Cloudflare Pages instead (free with private repos): b
 1. Open the app URL in **Safari** → Share → **Add to Home Screen**. From now on, open Together from that icon. It runs full screen and remembers your login.
 2. Create accounts. One taps **Create invite code**, the other enters it and taps **Accept**.
 3. Each taps **Start sharing** and agrees to the consent sheet. Sharing is off until you do.
-4. **Settings → Shortcuts & widget setup**: create a device key, build the helper shortcut, add automations, tap **Test**.
+4. **Settings → Shortcuts & widget setup**: create a device key, then for each app copy its link into an "Is Opened" automation, plus one "Is Closed" automation for all apps with the close link. Tap **Test**.
 5. Widget: install **Scriptable** (free), tap **Copy widget script**, paste it into a new Scriptable script named `Together`, then add a Scriptable widget (small/medium/large) and pick that script.
 
 Once you're both signed up, you can turn off **Authentication → Allow new users to sign up** in Supabase, so nobody else who finds the URL can create an account. Strangers can never see your data either way, because of RLS.
