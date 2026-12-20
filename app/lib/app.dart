@@ -16,79 +16,93 @@ class TogetherApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    final app = MaterialApp(
       title: 'Together',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      home: Config.isConfigured ? const AuthGate() : const _NotConfigured(),
+      home: Config.isConfigured ? const RootRouter() : const _NotConfigured(),
     );
-  }
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-
-  @override
-  Widget build(BuildContext context) {
+    if (!Config.isConfigured) return app;
     final auth = Supabase.instance.client.auth;
     return StreamBuilder<AuthState>(
       stream: auth.onAuthStateChange,
-      builder: (context, _) {
-        final user = auth.currentUser;
-        return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
-          child: user == null ? const AuthScreen() : _SignedIn(key: ValueKey(user.id)),
-        );
-      },
+      builder: (context, _) => SessionScope(
+        userId: auth.currentUser?.id,
+        create: () => TogetherStore(Supabase.instance.client),
+        child: app,
+      ),
     );
   }
 }
 
-/// Owns the store for one signed-in user and routes between pairing and the main tabs.
-class _SignedIn extends StatefulWidget {
-  const _SignedIn({super.key});
+/// Owns the store for the signed-in user and provides it ABOVE MaterialApp, so every
+/// route (bottom sheets, dialogs, pushed screens) can reach it.
+class SessionScope extends StatefulWidget {
+  const SessionScope({super.key, required this.userId, required this.create, required this.child});
+  final String? userId;
+  final TogetherStore Function() create;
+  final Widget child;
 
   @override
-  State<_SignedIn> createState() => _SignedInState();
+  State<SessionScope> createState() => _SessionScopeState();
 }
 
-class _SignedInState extends State<_SignedIn> with WidgetsBindingObserver {
-  late final store = TogetherStore(Supabase.instance.client)..start();
+class _SessionScopeState extends State<SessionScope> with WidgetsBindingObserver {
+  TogetherStore? _store;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(SessionScope old) {
+    super.didUpdateWidget(old);
+    if (old.userId != widget.userId) _sync();
+  }
+
+  void _sync() {
+    final old = _store;
+    _store = widget.userId == null ? null : (widget.create()..start());
+    // Dispose after this frame, once nothing below still listens to the old store.
+    if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) store.resume();
+    if (state == AppLifecycleState.resumed) _store?.resume();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    store.dispose();
+    _store?.dispose();
     super.dispose();
   }
 
   @override
+  Widget build(BuildContext context) => StoreScope(store: _store, child: widget.child);
+}
+
+/// Sign-in → pairing → main tabs, driven by the store.
+class RootRouter extends StatelessWidget {
+  const RootRouter({super.key});
+
+  @override
   Widget build(BuildContext context) {
-    return StoreScope(
-      store: store,
-      child: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) => AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
-          child: !store.coupleLoaded
-              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+    final store = StoreScope.maybeOf(context);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 400),
+      child: store == null
+          ? const AuthScreen()
+          : !store.coupleLoaded
+              ? const Scaffold(key: ValueKey('loading'), body: Center(child: CircularProgressIndicator()))
               : store.couple == null
                   ? const PairingScreen()
                   : const HomeShell(),
-        ),
-      ),
     );
   }
 }

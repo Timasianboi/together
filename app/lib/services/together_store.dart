@@ -13,7 +13,7 @@ import 'notifier.dart';
 /// The signed-in user's live view of the couple, kept current with Supabase Realtime.
 /// All writes go through RLS-checked tables or SECURITY DEFINER RPCs (see supabase/migrations).
 class TogetherStore extends ChangeNotifier {
-  TogetherStore(this._db) : me = _db.auth.currentUser!.id;
+  TogetherStore(this._db, {String? userId}) : me = userId ?? _db.auth.currentUser!.id;
 
   final SupabaseClient _db;
   final String me;
@@ -223,11 +223,15 @@ class TogetherStore extends ChangeNotifier {
 }
 
 /// Makes the store available below the signed-in part of the tree.
+/// Sits above MaterialApp (so sheets, dialogs and pushed screens can reach it);
+/// [store] is null while signed out.
 class StoreScope extends InheritedNotifier<TogetherStore> {
-  const StoreScope({super.key, required TogetherStore store, required super.child}) : super(notifier: store);
+  const StoreScope({super.key, required TogetherStore? store, required super.child}) : super(notifier: store);
 
-  static TogetherStore of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static TogetherStore? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StoreScope>()?.notifier;
+
+  static TogetherStore of(BuildContext context) => maybeOf(context)!;
 
   /// For callbacks (no rebuild subscription).
   static TogetherStore read(BuildContext context) =>
