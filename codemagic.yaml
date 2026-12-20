@@ -1,0 +1,43 @@
+# Builds Together on a cloud Mac and uploads it to TestFlight. See README.md → "Ship to TestFlight".
+# Required Codemagic environment group "together":
+#   SUPABASE_URL, SUPABASE_ANON_KEY, BUNDLE_ID, APP_GROUP, TEAM_ID, CERTIFICATE_PRIVATE_KEY,
+#   APP_STORE_APPLE_ID (the numeric "Apple ID" of the app in App Store Connect → App Information)
+workflows:
+  ios-testflight:
+    name: iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: app
+    integrations:
+      app_store_connect: Together # the name you gave the App Store Connect API key in Codemagic
+    environment:
+      flutter: stable
+      xcode: latest
+      groups: [together]
+    scripts:
+      - name: Dependencies
+        script: flutter pub get
+      - name: Add widget target, bundle ids and App Group to the Xcode project
+        script: |
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj --no-document
+          ruby ios/scripts/configure_xcode.rb
+      - name: Code signing (app + widget extension)
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key=@env:CERTIFICATE_PRIVATE_KEY --create
+          app-store-connect fetch-signing-files "$BUNDLE_ID.TogetherWidget" --type IOS_APP_STORE --certificate-key=@env:CERTIFICATE_PRIVATE_KEY --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s","APP_GROUP_ID":"%s"}' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$APP_GROUP" > env.json
+          flutter build ipa --release \
+            --dart-define-from-file=env.json \
+            --build-number=$(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1)) \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

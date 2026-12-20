@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Replaced by `flutter build web --base-href /<repo>/` for GitHub Pages. -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="description" content="A private window into each other's day, shared only when you both say yes.">
+  <!-- Full-screen under the notch/home indicator; Flutter's SafeArea keeps content clear. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+  <!-- Installable from Safari: Share → Add to Home Screen -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Together">
+  <meta name="theme-color" content="#FBF7F5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16121B" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="manifest" href="manifest.json">
+
+  <title>Together ♡</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #FBF7F5; }
+    @media (prefers-color-scheme: dark) { html, body { background: #16121B; } }
+    /* Shown until Flutter paints its first frame. */
+    #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+              font: 64px Georgia, serif; color: #E07A97; animation: beat 1.2s ease-in-out infinite; }
+    @keyframes beat { 50% { transform: scale(1.12); } }
+  </style>
+</head>
+<body>
+  <div id="splash" aria-label="Loading Together">♡</div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('splash')?.remove());
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
