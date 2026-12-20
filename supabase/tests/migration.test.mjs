@@ -119,10 +119,25 @@ assert.equal((await as(TIM, `select * from activity_events`)).length, 0);
 await as(TIM, `select rotate_ingest_token()`);
 await fails(report('youtube open'), /invalid device token/);
 
+// App-list changes are logged for the partner and can't be hidden
+await as(TIM, `update user_settings set apps = (select jsonb_agg(e) from jsonb_array_elements(apps) e where e->>'key' <> 'instagram')
+  || '[{"key":"bereal","name":"BeReal","emoji":"📷"}]'::jsonb where user_id = $1`, [TIM]);
+let changes = await as(ANA, `select app_name, change from settings_changes where user_id = $1 order by app_name`, [TIM]);
+assert.deepEqual(changes, [{ app_name: 'BeReal', change: 'added' }, { app_name: 'Instagram', change: 'removed' }]);
+await as(TIM, `update user_settings set notify_partner_active = true where user_id = $1`, [TIM]);
+assert.equal((await as(TIM, `select * from settings_changes`)).length, 2, 'other settings are not logged');
+await fails(as(TIM, `delete from settings_changes`), /permission denied/);
+await fails(as(TIM, `update settings_changes set change = 'added'`), /permission denied/);
+await fails(as(TIM, `insert into settings_changes (user_id, app_key, app_name, change) values ($1, 'x', 'x', 'added')`, [ANA]), /permission denied/);
+await fails(as(TIM, `select _log_app_changes()`), /permission denied|trigger functions/);
+assert.equal((await as(EVE, `select * from settings_changes`)).length, 0, 'outsiders see nothing');
+assert.equal((await as(null, `select count(*)::int n from settings_changes`).catch(() => [{ n: 0 }]))[0].n, 0, 'anon sees nothing');
+
 // Disconnect removes access both ways
 await as(ANA, `select disconnect_partner()`);
 assert.equal((await as(TIM, `select * from profiles`)).length, 1);
 assert.equal((await as(ANA, `select * from activity_status`)).length, 1);
+assert.equal((await as(ANA, `select * from settings_changes`)).length, 0, 'ex-partner loses the change log');
 
 // Internal helpers aren't callable by clients
 await fails(as(null, `select _person_json($1)`, [TIM]), /permission denied/);

@@ -7,6 +7,7 @@ import '../../services/together_store.dart';
 import '../../shared/widgets/ui.dart';
 import '../activity/sharing.dart';
 import '../activity/shortcuts_setup_screen.dart';
+import 'app_changes_banner.dart';
 import 'person_card.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -39,6 +40,11 @@ class DashboardScreen extends StatelessWidget {
               child: Text(store.connectionError!, style: text.bodySmall?.copyWith(color: Palette.amber)),
             ),
           const SizedBox(height: 20),
+          if (store.unseenAppChanges.isNotEmpty) ...[
+            AppChangesBanner(name: store.partnerProfile?.displayName ?? 'Your partner', changes: store.unseenAppChanges,
+                now: store.now, onDismiss: store.markAppChangesSeen),
+            const SizedBox(height: 14),
+          ],
           if (store.partnerProfile != null)
             PersonCard(profile: store.partnerProfile!, status: store.partnerStatus, now: store.now),
           const SizedBox(height: 14),

@@ -118,4 +118,23 @@ class ActivityEvent {
         event: r['event'] as String,
         createdAt: _date(r['created_at'])!,
       );
+
+  /// A settings_changes row: event is 'added' or 'removed' (an app on the shared list).
+  factory ActivityEvent.fromChangeRow(Map<String, dynamic> r) => ActivityEvent(
+        id: r['id'] as int,
+        userId: r['user_id'] as String,
+        appName: r['app_name'] as String,
+        appEmoji: r['app_emoji'] as String?,
+        event: r['change'] as String,
+        createdAt: _date(r['created_at'])!,
+      );
+
+  bool get isListChange => event == 'added' || event == 'removed';
+
+  String get label => switch (event) {
+        'open' => 'Opened $appName',
+        'close' => 'Closed $appName',
+        'added' => 'Added $appName to shared apps',
+        _ => 'Removed $appName from shared apps',
+      };
 }

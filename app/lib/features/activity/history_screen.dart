@@ -4,7 +4,7 @@ import '../../services/together_store.dart';
 import '../../shared/widgets/ui.dart';
 import 'models.dart';
 
-/// Recent open/close events for either partner, newest first, grouped by day.
+/// Recent open/close events and shared-app list changes for either partner, newest first, grouped by day.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -82,7 +82,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ListTile(
                               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                               leading: AppBadge(emoji: e.appEmoji, size: 36, dimmed: e.event == 'close'),
-                              title: Text(e.event == 'open' ? 'Opened ${e.appName}' : 'Closed ${e.appName}'),
+                              title: Text(e.label,
+                                  style: e.isListChange ? const TextStyle(fontWeight: FontWeight.w600) : null),
+                              subtitle: e.isListChange ? const Text('Shared apps changed') : null,
                               trailing: Text(_hm(local), style: text.bodySmall),
                             ),
                           ]);

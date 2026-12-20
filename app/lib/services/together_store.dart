@@ -26,11 +26,16 @@ class TogetherStore extends ChangeNotifier {
   final profiles = <String, Profile>{};
   final statuses = <String, ActivityStatus>{};
 
+  /// Partner's recent app-list changes (added/removed), newest first, as ActivityEvents.
+  List<ActivityEvent> partnerAppChanges = const [];
+  int _seenChangeId = 0;
+  List<ActivityEvent> get unseenAppChanges => [for (final c in partnerAppChanges) if (c.id > _seenChangeId) c];
+
   /// Re-evaluated every 30 s so "active" turns into "outdated" without new data arriving.
   DateTime now = DateTime.now();
 
   final _subs = <StreamSubscription<dynamic>>[];
-  StreamSubscription<dynamic>? _profilesSub, _statusSub;
+  StreamSubscription<dynamic>? _profilesSub, _statusSub, _changesSub;
   Timer? _ticker;
   Presence? _lastPartnerPresence;
 
@@ -75,6 +80,16 @@ class TogetherStore extends ChangeNotifier {
   void _watchPeople() {
     _profilesSub?.cancel();
     _statusSub?.cancel();
+    _changesSub?.cancel();
+    final partner = partnerId;
+    partnerAppChanges = const [];
+    if (partner != null) {
+      _changesSub = _db.from('settings_changes').stream(primaryKey: ['id']).eq('user_id', partner)
+          .order('created_at').limit(20).listen((rows) {
+        partnerAppChanges = [for (final r in rows) ActivityEvent.fromChangeRow(r)];
+        _changed();
+      }, onError: _onError);
+    }
     _profilesSub = _db.from('profiles').stream(primaryKey: ['id']).listen((rows) {
       for (final r in rows) {
         final p = Profile.fromRow(r);
@@ -165,9 +180,20 @@ class TogetherStore extends ChangeNotifier {
       _db.from('user_settings').update({'apps': [for (final a in apps) a.toJson()]}).eq('user_id', me);
 
   String get _tokenKey => 'device_token_$me';
+  String get _seenChangesKey => 'seen_app_changes_$me';
+
+  /// Hides the "partner changed their apps" banner until the next change.
+  Future<void> markAppChangesSeen() async {
+    if (partnerAppChanges.isEmpty) return;
+    _seenChangeId = partnerAppChanges.map((c) => c.id).reduce((a, b) => a > b ? a : b);
+    notifyListeners();
+    await (await SharedPreferences.getInstance()).setInt(_seenChangesKey, _seenChangeId);
+  }
 
   Future<void> _loadToken() async {
-    deviceToken = (await SharedPreferences.getInstance()).getString(_tokenKey);
+    final prefs = await SharedPreferences.getInstance();
+    deviceToken = prefs.getString(_tokenKey);
+    _seenChangeId = prefs.getInt(_seenChangesKey) ?? 0;
     await WidgetSync.saveCredentials(deviceToken);
     notifyListeners();
   }
@@ -189,8 +215,11 @@ class TogetherStore extends ChangeNotifier {
   Future<List<ActivityEvent>> history({String? userId, int limit = 200}) async {
     var q = _db.from('activity_events').select();
     if (userId != null) q = q.eq('user_id', userId);
-    final rows = await q.order('created_at', ascending: false).limit(limit);
-    return [for (final r in rows) ActivityEvent.fromRow(r)];
+    var c = _db.from('settings_changes').select();
+    if (userId != null) c = c.eq('user_id', userId);
+    final results = await Future.wait([q.order('created_at', ascending: false).limit(limit), c.order('created_at', ascending: false).limit(50)]);
+    return [for (final r in results[0]) ActivityEvent.fromRow(r), for (final r in results[1]) ActivityEvent.fromChangeRow(r)]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
   Future<void> deleteMyHistory() => _db.from('activity_events').delete().eq('user_id', me);
@@ -217,6 +246,7 @@ class TogetherStore extends ChangeNotifier {
     }
     _profilesSub?.cancel();
     _statusSub?.cancel();
+    _changesSub?.cancel();
     _ticker?.cancel();
     super.dispose();
   }
