@@ -22,8 +22,17 @@ export default {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const key = url.searchParams.get("key");
-    const report = url.searchParams.get("do");
-    if (!key || !report) return reply(400, 'Use ?key=<device key>&do=<app> open | <app> close | close');
+    const action = url.searchParams.get("do");
+    // `app` is filled in by Shortcuts' "Shortcut Input" in a single multi-app automation, e.g. "TikTok".
+    const appName = url.searchParams.get("app");
+    if (!key || !action) return reply(400, "Use ?key=<device key>&do=open|close&app=<app name>");
+    const appKey = appName?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? ""; // same rule as MonitoredApp.keyFor
+    if (appName !== null) console.log(`report app=${JSON.stringify(appName)} do=${action}`);
+    let report = action;
+    if (action === "open" || action === "close") {
+      if (appKey) report = `${appKey} ${action}`;
+      else if (action === "open") return reply(400, "No app name received from Shortcuts");
+    }
 
     const apikey = publishableKey();
     const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/report_activity`, {

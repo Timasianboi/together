@@ -2,11 +2,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config.dart';
+import '../../core/presence.dart';
 import '../../core/theme.dart';
 import '../../services/together_store.dart';
 import '../../shared/widgets/ui.dart';
 
 /// The one-paste link a Shortcuts automation opens to report activity (see supabase/functions/report).
+/// Link for ONE multi-app automation: the user appends Shortcuts' "Shortcut Input" (the app's name)
+/// right after `app=`, so it must stay last.
+String autoLink(String token, String action) =>
+    '${Config.supabaseUrl}/functions/v1/report?key=$token&do=$action&app=';
+
 String reportLink(String token, String report) =>
     '${Config.supabaseUrl}/functions/v1/report?key=$token&do=${Uri.encodeQueryComponent(report)}';
 
@@ -62,76 +68,68 @@ class ShortcutsSetupScreen extends StatelessWidget {
           ]),
         ),
 
-        const SectionLabel('2 · One automation per app (opening)'),
+        const SectionLabel('2 · Opening: one automation for all apps'),
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const _Step(n: 1, text: 'Tap "Copy link" next to an app below.'),
-            const _Step(n: 2, text: 'Shortcuts → Automation → + → App → Choose that app. Tick "Is Opened" only.'),
-            const _Step(n: 3, text: 'Select "Run Immediately", turn off "Notify When Run", tap Next.'),
-            const _Step(n: 4, text: 'New Blank Automation → Add Action → search "Get Contents of URL" → tap it.'),
-            const _Step(n: 5, text: 'Tap the blue URL field, paste, then tap Done. Repeat for each app.'),
+            FilledButton.tonal(
+              onPressed: token == null ? null : () => copy(autoLink(token, 'open'), 'Open link'),
+              child: const Text('Copy open link'),
+            ),
             const SizedBox(height: 8),
-            if (token == null) Text('Create a device key first ↑', style: text.bodySmall),
-            if (apps.isEmpty) Text('Add apps in Settings → Monitored apps first.', style: text.bodyMedium),
-            for (final a in apps)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(children: [
-                  AppBadge(emoji: a.emoji, color: a.color, size: 34),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(a.name, style: text.titleSmall)),
-                  FilledButton.tonal(
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                    onPressed: token == null ? null : () => copy(reportLink(token, '${a.key} open'), '${a.name} link'),
-                    child: const Text('Copy link'),
-                  ),
-                ]),
-              ),
+            const _Step(n: 1, text: 'Shortcuts → Automation → + → App → Choose: tick EVERY app you want to share. Tick "Is Opened" only.'),
+            const _Step(n: 2, text: 'Select "Run Immediately", turn off "Notify When Run", tap Next → New Blank Automation.'),
+            const _Step(n: 3, text: 'Add Action → search "Get Contents of URL" → tap it. Tap the blue URL field and paste.'),
+            const _Step(n: 4, text: 'With the cursor at the very end of the link (after "app="), tap "Shortcut Input" in the bar above the keyboard. Tap Done.'),
           ]),
         ),
 
-        const SectionLabel('3 · One automation for closing (all apps)'),
+        const SectionLabel('3 · Closing: one automation for all apps'),
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const _Step(n: 1, text: 'Copy the close link below.'),
-            const _Step(n: 2, text: 'Automation → + → App → Choose, and tick ALL the apps you added above. Tick "Is Closed" only.'),
-            const _Step(n: 3, text: 'Run Immediately → Next → New Blank Automation → "Get Contents of URL" → paste → Done.'),
-            const SizedBox(height: 8),
             FilledButton.tonal(
-              onPressed: token == null ? null : () => copy(reportLink(token, 'close'), 'Close link'),
+              onPressed: token == null ? null : () => copy(autoLink(token, 'close'), 'Close link'),
               child: const Text('Copy close link'),
             ),
+            const SizedBox(height: 8),
+            const _Step(n: 1, text: 'Same as above, but tick "Is Closed" only, and paste the close link.'),
+            const _Step(n: 2, text: 'Again, tap "Shortcut Input" at the very end of the link. Tap Done.'),
           ]),
         ),
 
-        const SectionLabel('4 · Test it'),
+        const SectionLabel('4 · Check it works'),
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('This sends the same report your automations send. Your status card should update straight away. '
-                'Then try it for real: open one of your apps and check your card.',
-                style: text.bodyMedium),
-            const SizedBox(height: 12),
-            BusyButton(
-              label: 'Send "${apps.isEmpty ? 'app' : apps.first.key} open"',
-              onPressed: token == null || apps.isEmpty
-                  ? null
-                  : () async {
-                      final r = await store.testReport('${apps.first.key} open');
-                      if (context.mounted) showToast(context, r);
-                    },
-            ),
-            const SizedBox(height: 8),
-            BusyButton(
-              label: 'Send "close"',
-              outlined: true,
-              onPressed: token == null
-                  ? null
-                  : () async {
-                      final r = await store.testReport('close');
-                      if (context.mounted) showToast(context, r);
-                    },
-            ),
+            Text('Open one of your apps, then come back here.', style: text.bodyMedium),
+            const SizedBox(height: 10),
+            _LastReport(store: store),
           ]),
+        ),
+
+        const SizedBox(height: 12),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Plan B: one automation per app'),
+            subtitle: const Text('Only if the check above stays empty after opening an app'),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [
+              const _Step(n: 1, text: 'Delete the "Is Opened" automation from step 2 (keep the closing one, but remove "Shortcut Input" from its link).'),
+              const _Step(n: 2, text: 'For each app: Automation → + → App → that app only → "Is Opened" → Run Immediately → Get Contents of URL → paste its link below.'),
+              for (final a in apps)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    AppBadge(emoji: a.emoji, color: a.color, size: 34),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(a.name, style: text.titleSmall)),
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                      onPressed: token == null ? null : () => copy(reportLink(token, '${a.key} open'), '${a.name} link'),
+                      child: const Text('Copy link'),
+                    ),
+                  ]),
+                ),
+            ],
+          ),
         ),
 
         const SectionLabel('5 · Home Screen widget'),
@@ -201,5 +199,34 @@ class _Step extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.35))),
         ]),
+      );
+}
+
+/// Live view of this phone's last report, so the user sees straight away whether the automations work.
+class _LastReport extends StatelessWidget {
+  const _LastReport({required this.store});
+  final TogetherStore store;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final s = store.myStatus;
+          final fresh = s != null && s.appName != null && DateTime.now().difference(s.updatedAt) < const Duration(minutes: 10);
+          final text = Theme.of(context).textTheme;
+          return Row(children: [
+            Icon(fresh ? Icons.check_circle_rounded : Icons.hourglass_empty_rounded,
+                color: fresh ? Colors.green : Palette.lavender),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                fresh
+                    ? 'It works! Last report: ${s.appName} ${s.state == 'active' ? 'opened' : 'closed'} ${timeAgo(s.updatedAt, DateTime.now())}.'
+                    : 'Waiting for your first report…',
+                style: text.bodyMedium,
+              ),
+            ),
+          ]);
+        },
       );
 }
