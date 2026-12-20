@@ -80,10 +80,16 @@ create index activity_events_user_time on public.activity_events (user_id, creat
 
 -- ───────────────────────── helpers ─────────────────────────
 
-create function public.partner_of(uid uuid) returns uuid
+create function public._partner_of(uid uuid) returns uuid
 language sql stable security definer set search_path = '' as $$
   select case when c.user_a = uid then c.user_b else c.user_a end
   from public.couples c where c.user_a = uid or c.user_b = uid limit 1
+$$;
+
+-- The only partner lookup clients may call: answers for the signed-in user alone.
+create function public.my_partner() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select public._partner_of(auth.uid())
 $$;
 
 create function public._user_for_token(p_token text) returns uuid
@@ -116,7 +122,7 @@ declare
   v_code text;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
-  if public.partner_of(v_uid) is not null then raise exception 'you are already paired'; end if;
+  if public._partner_of(v_uid) is not null then raise exception 'you are already paired'; end if;
   update public.invites set status = 'cancelled' where inviter = v_uid and status = 'pending';
   loop
     v_code := '';
@@ -157,8 +163,8 @@ begin
     return null;
   end if;
 
-  if public.partner_of(v_uid) is not null then raise exception 'you are already paired'; end if;
-  if public.partner_of(v_inv.inviter) is not null then raise exception 'this person is already paired'; end if;
+  if public._partner_of(v_uid) is not null then raise exception 'you are already paired'; end if;
+  if public._partner_of(v_inv.inviter) is not null then raise exception 'this person is already paired'; end if;
 
   insert into public.couples (user_a, user_b) values (v_inv.inviter, v_uid) returning id into v_couple;
   update public.invites set status = 'accepted' where code = v_inv.code;
@@ -280,7 +286,7 @@ declare
   v_pid uuid;
 begin
   if v_uid is null then raise exception 'invalid device token'; end if;
-  v_pid := public.partner_of(v_uid);
+  v_pid := public._partner_of(v_uid);
   return jsonb_build_object(
     'now', now(),
     'together_since', (select together_since from public.couples where user_a = v_uid or user_b = v_uid),
@@ -301,7 +307,7 @@ grant update (together_since) on public.couples to authenticated;
 grant update (notify_partner_active, apps) on public.user_settings to authenticated;
 grant delete on public.activity_events to authenticated;
 
-grant execute on function public.partner_of(uuid), public.create_invite(), public.lookup_invite(text),
+grant execute on function public.my_partner(), public.create_invite(), public.lookup_invite(text),
   public.respond_invite(text, boolean), public.disconnect_partner(), public.set_sharing(boolean),
   public.rotate_ingest_token() to authenticated;
 grant execute on function public.report_activity(text, text), public.widget_snapshot(text) to anon, authenticated;
@@ -314,7 +320,7 @@ alter table public.activity_status enable row level security;
 alter table public.activity_events enable row level security;
 
 create policy "own or partner profile" on public.profiles for select to authenticated
-  using (id = (select auth.uid()) or id = public.partner_of((select auth.uid())));
+  using (id = (select auth.uid()) or id = public.my_partner());
 create policy "edit own profile" on public.profiles for update to authenticated
   using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
@@ -332,10 +338,10 @@ create policy "edit my settings" on public.user_settings for update to authentic
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 create policy "own or partner status" on public.activity_status for select to authenticated
-  using (user_id = (select auth.uid()) or user_id = public.partner_of((select auth.uid())));
+  using (user_id = (select auth.uid()) or user_id = public.my_partner());
 
 create policy "own or partner history" on public.activity_events for select to authenticated
-  using (user_id = (select auth.uid()) or user_id = public.partner_of((select auth.uid())));
+  using (user_id = (select auth.uid()) or user_id = public.my_partner());
 create policy "delete own history" on public.activity_events for delete to authenticated
   using (user_id = (select auth.uid()));
 

@@ -62,6 +62,9 @@ await fails(as(TIM, `select respond_invite($1, true)`, [code]), /own invite/);
 await as(ANA, `select respond_invite($1, true)`, [code]);
 assert.equal((await as(TIM, `select * from profiles`)).length, 2, 'partner visible after pairing');
 assert.equal((await as(EVE, `select * from profiles`)).length, 1, 'stranger sees only self');
+assert.equal((await as(TIM, `select my_partner() p`))[0].p, ANA);
+assert.equal((await as(EVE, `select my_partner() p`))[0].p, null);
+await fails(as(EVE, `select _partner_of($1)`, [TIM]), /permission denied/, 'cannot look up other couples');
 
 // Nobody can join an existing couple
 const eveCode = (await as(EVE, `select create_invite() c`))[0].c;

@@ -1,0 +1,8 @@
+{
+  "name": "together",
+  "private": true,
+  "description": "Tooling for the Together repo (Supabase CLI).",
+  "devDependencies": {
+    "supabase": "^3.7.0"
+  }
+}
