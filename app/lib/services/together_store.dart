@@ -239,6 +239,9 @@ class TogetherStore extends ChangeNotifier {
 
   Future<void> signOut() => _db.auth.signOut();
 
+  /// One-time code (15 min) that lets my partner set a new password from the sign-in screen.
+  Future<String> createPartnerResetCode() async => await _db.rpc('create_partner_reset_code') as String;
+
   @override
   void dispose() {
     for (final s in _subs) {

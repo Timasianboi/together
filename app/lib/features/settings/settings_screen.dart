@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:image_picker/image_picker.dart';
@@ -112,6 +113,14 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           ListTile(
+            leading: const Icon(CupertinoIcons.lock_rotation),
+            title: Text('Help $partner reset password'),
+            onTap: () => guard(() async {
+              final code = await store.createPartnerResetCode();
+              if (context.mounted) await _showResetCode(context, partner, code);
+            }),
+          ),
+          ListTile(
             leading: const Icon(CupertinoIcons.person_badge_minus, color: Palette.rose),
             title: Text('Disconnect from $partner', style: const TextStyle(color: Palette.rose)),
             onTap: () async {
@@ -191,3 +200,26 @@ Future<String?> _askText(BuildContext context, String title, String initial) {
     ),
   ).whenComplete(c.dispose);
 }
+
+Future<void> _showResetCode(BuildContext context, String partner, String code) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Code for $partner'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SelectableText(code,
+              style: Theme.of(c).textTheme.headlineMedium?.copyWith(letterSpacing: 4, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          Text('On $partner\'s phone: sign-in screen → "Forgot password?" → their email, this code and a new password. '
+              'It works once, for 15 minutes. Only share it with $partner.'),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: code));
+              Navigator.pop(c);
+            },
+            child: const Text('Copy & close'),
+          ),
+        ],
+      ),
+    );

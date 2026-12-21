@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../shared/widgets/ui.dart';
+import 'forgot_password_sheet.dart';
 
 /// Email + password sign-in / registration.
 class AuthScreen extends StatefulWidget {
@@ -104,6 +105,11 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 24),
                     BusyButton(label: _register ? 'Create account' : 'Sign in', onPressed: _submit),
                     const SizedBox(height: 8),
+                    if (!_register)
+                      TextButton(
+                        onPressed: () => showForgotPasswordSheet(context, email: _email.text.trim()),
+                        child: const Text('Forgot password?'),
+                      ),
                     TextButton(
                       onPressed: () => setState(() => _register = !_register),
                       child: Text(_register ? 'I already have an account' : 'New here? Create an account'),

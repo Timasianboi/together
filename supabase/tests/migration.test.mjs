@@ -10,7 +10,7 @@ const db = new PGlite({ extensions: { pgcrypto } });
 
 await db.exec(`
   create schema auth; create schema storage; create schema extensions;
-  create role anon nologin; create role authenticated nologin;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
   grant usage on schema public, auth, storage, extensions to anon, authenticated;
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as
@@ -133,11 +133,35 @@ await fails(as(TIM, `select _log_app_changes()`), /permission denied|trigger fun
 assert.equal((await as(EVE, `select * from settings_changes`)).length, 0, 'outsiders see nothing');
 assert.equal((await as(null, `select count(*)::int n from settings_changes`).catch(() => [{ n: 0 }]))[0].n, 0, 'anon sees nothing');
 
+// Partner password reset: Tim makes a code for Ana; only the service role can redeem it
+async function redeem(email, code) {
+  await db.exec('set role service_role');
+  try { return (await db.query('select public._redeem_reset_code($1, $2) u', [email, code])).rows[0].u; } finally { await db.exec('reset role'); }
+}
+let rcode = (await as(TIM, `select create_partner_reset_code() c`))[0].c;
+assert.match(rcode, /^[A-HJ-NP-Z2-9]{8}$/);
+await fails(as(EVE, `select create_partner_reset_code()`), /not paired/);
+await fails(as(null, `select create_partner_reset_code()`), /permission denied/);
+await fails(as(ANA, `select _redeem_reset_code('Ana@x.com', $1)`, [rcode]), /permission denied/);
+await fails(as(TIM, `select * from password_resets`), /permission denied/);
+assert.equal(await redeem('Tim@x.com', rcode), null, 'code only works for the partner it was made for');
+assert.equal(await redeem('nobody@x.com', rcode), null, 'unknown email');
+assert.equal(await redeem('Ana@x.com', 'WRONG234'), null, 'wrong code');
+assert.equal(await redeem(' ana@X.com ', rcode.toLowerCase()), ANA, 'right code, case/space-insensitive');
+assert.equal(await redeem('Ana@x.com', rcode), null, 'single use');
+rcode = (await as(TIM, `select create_partner_reset_code() c`))[0].c;
+for (let i = 0; i < 5; i++) await redeem('Ana@x.com', 'WRONG234');
+assert.equal(await redeem('Ana@x.com', rcode), null, 'burnt after 5 wrong tries');
+rcode = (await as(TIM, `select create_partner_reset_code() c`))[0].c;
+await db.exec(`update password_resets set expires_at = now() - interval '1 second'`);
+assert.equal(await redeem('Ana@x.com', rcode), null, 'expired');
+
 // Disconnect removes access both ways
 await as(ANA, `select disconnect_partner()`);
 assert.equal((await as(TIM, `select * from profiles`)).length, 1);
 assert.equal((await as(ANA, `select * from activity_status`)).length, 1);
 assert.equal((await as(ANA, `select * from settings_changes`)).length, 0, 'ex-partner loses the change log');
+await fails(as(ANA, `select create_partner_reset_code()`), /not paired/);
 
 // Internal helpers aren't callable by clients
 await fails(as(null, `select _person_json($1)`, [TIM]), /permission denied/);

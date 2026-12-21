@@ -15,6 +15,7 @@ void showError(BuildContext context, Object e) {
     PostgrestException(:final message) => message,
     AuthException(:final message) => message,
     StorageException(:final message) => message,
+    FunctionException(:final details) when details is Map && details['error'] is String => details['error'] as String,
     _ => 'Something went wrong. Please try again.',
   };
   ScaffoldMessenger.of(context)
